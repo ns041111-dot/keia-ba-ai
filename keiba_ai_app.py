@@ -156,4 +156,4 @@ with tab2:
         st.write(f"**生成された買い目（計 {len(combos)}点 / {len(combos)*100:,}円）：**")
         st.code(" / ".join([f"{c[0]}-{c[1]}-{c[2]}" for c in combos]))
     else:
-        st.info("4頭以上のデータを入力すると3連複フォーメーションを自動生成します。")
+        st.info("4頭以上のデータを入力すると
