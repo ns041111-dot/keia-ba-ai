@@ -3,24 +3,20 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 
-st.set_page_config(page_title="競馬AI＆オッズ変化検知アプリ", layout="wide")
-st.title("🏇 競馬AI：オッズ変化検知 ＋ WIN5(32点) / 3連複 自動生成")
-st.markdown("前日(朝)オッズと最新オッズの**急落率（大口投票検知）**と**AI独自指数**を掛け合わせ、期待値の高い買い目を自動生成します。")
+st.set_page_config(page_title="競馬AIアプリ", layout="wide")
+st.title("🏇 競馬AI：オッズ変化検知 ＋ WIN5 / 3連複")
 
-st.sidebar.header("⚙️ 馬場・バイアス・AI設定")
+st.sidebar.header("⚙️ 馬場・バイアス設定")
 bias_type = st.sidebar.selectbox(
-    "本日のトラックバイアス補正",
-    ["フラット（補正なし）", "内枠・先行有利（脚抜きダート・開幕週）", "外枠・差し有利（稍重〜重・馬場荒れ）"]
+    "トラックバイアス補正",
+    ["フラット", "内枠・先行有利", "外枠・差し有利"]
 )
-drop_threshold = st.sidebar.slider("大口投票アラート基準（オッズ下落率 %）", 10, 50, 20)
-win5_pattern = st.sidebar.radio(
-    "WIN5 32点配分ロジック",
-    ["強弱型（4×1×4×1×2＝32点）※推奨", "均等型（2×2×2×2×2＝32点）"]
-)
+drop_threshold = st.sidebar.slider("大口投票アラート（下落率%）", 10, 50, 20)
+win5_pattern = st.sidebar.radio("WIN5 32点配分", ["強弱型(4×1×4×1×2)", "均等型(2×2×2×2×2)"])
 
 def load_sample_data():
-    data = {
-        "レース": ["1戦目_北総S"]*4 + ["2戦目_ベテルギウスS"]*3 + ["3戦目_コールドムーンS"]*4 + ["4戦目_ディセンバーS"]*3 + ["5戦目_朝日杯FS"]*4,
+    return pd.DataFrame({
+        "レース": ["1戦目"]*4 + ["2戦目"]*3 + ["3戦目"]*4 + ["4戦目"]*3 + ["5戦目"]*4,
         "枠":,
         "馬番":,
         "馬名": [
@@ -30,130 +26,80 @@ def load_sample_data():
             "キャントウェイト", "ラーンザロープス", "シルトホルン",
             "シェフザーデ", "サトノハクマイ", "ブラッドバローズ", "ディープリメンバー"
         ],
-        "脚質": [
-            "先行", "逃げ", "先行", "差し",
-            "先行", "差し", "先行",
-            "先行", "差し", "差し", "追込",
-            "先行", "差し", "先行",
-            "差し", "先行", "逃げ", "追込"
-        ],
-        "前日オッズ": [4.0, 2.2, 6.5, 15.0, 2.5, 8.0, 7.5, 3.8, 4.8, 18.5, 11.0, 5.4, 7.1, 35.0, 9.2, 5.0, 3.7, 65.0],
-        "最新オッズ": [3.8, 2.3, 5.4, 11.2, 2.1, 5.9, 8.2, 2.6, 5.1, 12.8, 12.0, 5.5, 6.8, 32.7, 6.5, 5.6, 4.1, 60.0],
-        "AI基礎指数":,
-        "近5走1着": ["あり", "あり", "あり", "あり", "あり", "あり", "あり", "あり", "あり", "あり", "なし", "あり", "あり", "なし", "あり", "あり", "あり", "あり"]
-    }
-    return pd.DataFrame(data)
-
-st.subheader("📊 1. 出走馬・オッズデータ入力（表の数値は直接書き換え可能）")
-st.caption("※前日オッズと最新オッズを書き換えると、下のAIスコアと買い目がリアルタイムで自動再計算されます。")
+        "脚質": ["先","逃","先","差", "先","差","先", "先","差","差","追", "先","差","先", "差","先","逃","追"],
+        "前日オッズ": [4.0,2.2,6.5,15.0, 2.5,8.0,7.5, 3.8,4.8,18.5,11.0, 5.4,7.1,35.0, 9.2,5.0,3.7,65.0],
+        "最新オッズ": [3.8,2.3,5.4,11.2, 2.1,5.9,8.2, 2.6,5.1,12.8,12.0, 5.5,6.8,32.7, 6.5,5.6,4.1,60.0],
+        "基礎指数":,
+        "近5走1着": ["あり"]*10 + ["なし","あり","あり","なし"] + ["あり"]*4
+    })
 
 if "df" not in st.session_state:
     st.session_state.df = load_sample_data()
 
+st.subheader("📊 1. 出走馬・オッズ入力（直接書き換え可）")
 edited_df = st.data_editor(st.session_state.df, num_rows="dynamic", use_container_width=True)
 
-def analyze_horses(df, bias, threshold):
-    res = df.copy()
-    res["オッズ下落率(%)"] = ((res["前日オッズ"] - res["最新オッズ"]) / res["前日オッズ"] * 100).round(1)
-    res["急落アラート"] = res["オッズ下落率(%)"].apply(lambda x: "🔥急落" if x >= threshold else ("↗微増" if x > 5 else "-"))
+res = edited_df.copy()
+res["下落率(%)"] = ((res["前日オッズ"] - res["最新オッズ"]) / res["前日オッズ"] * 100).round(1)
+res["アラート"] = res["下落率(%)"].apply(lambda x: "🔥急落" if x >= drop_threshold else ("↗注目" if x > 5 else "-"))
 
-    def calc_bias_bonus(row):
-        bonus = 0
-        if bias == "内枠・先行有利（脚抜きダート・開幕週）":
-            if row["枠"] <= 3: bonus += 4
-            if row["脚質"] in ["逃げ", "先行"]: bonus += 4
-        elif bias == "外枠・差し有利（稍重〜重・馬場荒れ）":
-            if row["枠"] >= 6: bonus += 4
-            if row["脚質"] in ["差し", "追込"]: bonus += 4
-        return bonus
+def calc_bias(r):
+    b = 0
+    if bias_type == "内枠・先行有利":
+        if r["枠"] <= 3: b += 4
+        if r["脚質"] in ["逃", "先"]: b += 4
+    elif bias_type == "外枠・差し有利":
+        if r["枠"] >= 6: b += 4
+        if r["脚質"] in ["差", "追"]: b += 4
+    return b
 
-    res["バイアス補正"] = res.apply(calc_bias_bonus, axis=1)
-    res["急落ボーナス"] = res["オッズ下落率(%)"].apply(lambda x: min(max(x * 0.3, 0), 10))
-    res["勝利ボーナス"] = res["近5走1着"].apply(lambda x: 3 if x == "あり" else -5)
-    res["総合AIスコア"] = (res["AI基礎指数"] + res["急落ボーナス"] + res["バイアス補正"] + res["勝利ボーナス"]).round(1)
-    res["期待値指数"] = ((res["総合AIスコア"] / 80.0) * np.log1p(res["最新オッズ"]) * 50).round(1)
-    return res
+res["バイアス"] = res.apply(calc_bias, axis=1)
+res["AIスコア"] = (res["基礎指数"] + res["下落率(%)"].apply(lambda x: min(max(x*0.3,0),10)) + res["バイアス"] + res["近5走1着"].apply(lambda x: 3 if x=="あり" else -5)).round(1)
+res["期待値"] = ((res["AIスコア"]/80.0) * np.log1p(res["最新オッズ"]) * 50).round(1)
 
-analyzed_df = analyze_horses(edited_df, bias_type, drop_threshold)
+st.subheader("🔍 2. オッズ変化検知 ＆ AI評価")
+st.dataframe(res[["レース","枠","馬番","馬名","前日オッズ","最新オッズ","下落率(%)","アラート","AIスコア","期待値"]], use_container_width=True)
 
-st.subheader("🔍 2. オッズ変化検知 ＆ 総合AI評価一覧")
-st.dataframe(
-    analyzed_df[["レース", "枠", "馬番", "馬名", "前日オッズ", "最新オッズ", "オッズ下落率(%)", "急落アラート", "バイアス補正", "総合AIスコア", "期待値指数"]],
-    use_container_width=True
-)
+t1, t2 = st.tabs(["🎯 WIN5(32点)", "🎫 3連複(2000円以内)"])
 
-tab1, tab2 = st.tabs(["🎯 WIN5（32点）自動生成", "🎫 個別レース（3連複・2000円以内）生成"])
-
-with tab1:
-    st.markdown("### WIN5 自動買い目シミュレーション（計32点 / 3,200円）")
-    races = analyzed_df["レース"].unique()
-
+with t1:
+    races = res["レース"].unique()
     if len(races) >= 5:
-        target_races = races[:5]
-        race_scores = []
-        for r in target_races:
-            sub = analyzed_df[analyzed_df["レース"] == r].sort_values("総合AIスコア", ascending=False)
-            diff = sub.iloc[0]["総合AIスコア"] - sub.iloc[1]["総合AIスコア"] if len(sub) > 1 else 99
-            race_scores.append((r, diff, sub))
-
-        allocations = {}
+        tr = races[:5]
+        rs = []
+        for r in tr:
+            sub = res[res["レース"]==r].sort_values("AIスコア", ascending=False)
+            diff = sub.iloc[0]["AIスコア"] - sub.iloc[1]["AIスコア"] if len(sub)>1 else 99
+            rs.append((r, diff, sub))
+        alloc = {}
         if "強弱型" in win5_pattern:
-            sorted_by_diff = sorted(race_scores, key=lambda x: x[1], reverse=True)
-            one_pick_races = [sorted_by_diff[0][0], sorted_by_diff[1][0]]
-            rem_races = [r for r in target_races if r not in one_pick_races]
-
-            for r in target_races:
-                if r in one_pick_races:
-                    allocations[r] = 1
-                elif r == rem_races[0] or r == rem_races[1]:
-                    allocations[r] = 4
-                else:
-                    allocations[r] = 2
+            s_diff = sorted(rs, key=lambda x: x[1], reverse=True)
+            one_p = [s_diff[0][0], s_diff[1][0]]
+            rem = [r for r in tr if r not in one_p]
+            for r in tr:
+                alloc[r] = 1 if r in one_p else (4 if r in rem[:2] else 2)
         else:
-            for r in target_races:
-                allocations[r] = 2
-
-        total_points = 1
+            for r in tr: alloc[r] = 2
+        pts = 1
         cols = st.columns(5)
-        for idx, (r, diff, sub) in enumerate(race_scores):
-            pick_n = allocations[r]
-            picks = sub.head(pick_n)
-            total_points *= len(picks)
-            with cols[idx]:
-                st.info(f"**{r}**\n\n選出: **{len(picks)}頭**")
+        for i, (r, diff, sub) in enumerate(rs):
+            picks = sub.head(alloc[r])
+            pts *= len(picks)
+            with cols[i]:
+                st.info(f"**{r}** ({len(picks)}頭)")
                 for _, row in picks.iterrows():
-                    alert = "🔥" if row["急落アラート"] == "🔥急落" else ""
-                    st.write(f"**{row['馬番']} {row['馬名']}** {alert}\n(AI:{row['総合AIスコア']} / {row['最新オッズ']}倍)")
+                    al = "🔥" if row["アラート"]=="🔥急落" else ""
+                    st.write(f"**{row['馬番']} {row['馬名']}**{al} (AI:{row['AIスコア']})")
+        st.success(f"合計: {pts}点（{pts*100:,}円）")
 
-        st.success(f"✅ **合計点数: {total_points}点（{total_points * 100:,}円）**")
-    else:
-        st.warning("WIN5を生成するには、表に5レース分のデータを入力してください。")
-
-with tab2:
-    st.markdown("### 個別レース 3連複フォーメーション（予算2,000円以内）")
-    selected_race = st.selectbox("対象レースを選択", analyzed_df["レース"].unique())
-    sub_race = analyzed_df[analyzed_df["レース"] == selected_race].sort_values("総合AIスコア", ascending=False)
-
-    if len(sub_race) >= 4:
-        col1_horses = sub_race.head(2)
-        col2_horses = sub_race.head(3)
-        ana_horses = sub_race.sort_values("期待値指数", ascending=False).head(4)
-        col3_horses = pd.concat([col2_horses, ana_horses]).drop_duplicates(subset=["馬番"])
-
-        c1_nums = list(col1_horses["馬番"])
-        c2_nums = list(col2_horses["馬番"])
-        c3_nums = list(col3_horses["馬番"])
-
-        combos = set()
-        for h1 in c1_nums:
-            for h2 in c2_nums:
-                for h3 in c3_nums:
-                    if len({h1, h2, h3}) == 3:
-                        combos.add(tuple(sorted((h1, h2, h3))))
-
-        combos = sorted(list(combos))
-        st.write(f"**1列目（軸）：** {c1_nums} ／ **2列目：** {c2_nums} ／ **3列目（穴含む）：** {c3_nums}")
-        st.write(f"**生成された買い目（計 {len(combos)}点 / {len(combos)*100:,}円）：**")
+with t2:
+    sel = st.selectbox("レース選択", res["レース"].unique())
+    sr = res[res["レース"]==sel].sort_values("AIスコア", ascending=False)
+    if len(sr) >= 4:
+        c1 = list(sr.head(2)["馬番"])
+        c2 = list(sr.head(3)["馬番"])
+        ana = sr.sort_values("期待値", ascending=False).head(4)
+        c3 = list(pd.concat([sr.head(3), ana]).drop_duplicates("馬番")["馬番"])
+        combos = sorted(list({tuple(sorted((h1,h2,h3))) for h1 in c1 for h2 in c2 for h3 in c3 if len({h1,h2,h3})==3}))
+        st.write(f"1列目:{c1} / 2列目:{c2} / 3列目:{c3}")
         st.code(" / ".join([f"{c[0]}-{c[1]}-{c[2]}" for c in combos]))
-    else:
-        st.info("4頭以上のデータを入力すると
